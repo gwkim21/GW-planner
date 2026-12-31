@@ -94,6 +94,10 @@ footer{padding:16px 0 32px}footer p,footer button{font-size:12px}footer a{text-d
 #manualPrompt{margin-top:8px;min-height:160px}
 #makeHelp{font-size:12px;line-height:1.6;color:var(--muted);margin:7px 4px 0}.writing #make,.writing #makeHelp{display:none}
 @media(max-width:380px){#make{font-size:12px;padding:8px}#make span{font-size:11px}}
+.energy-options .selected{background:var(--text);color:var(--card);border-color:var(--text);font-weight:700}
+.notepad .note-row.done{opacity:.35}.notepad .note-row.done textarea{text-decoration:line-through 2px}
+.simple-time-row>time{color:var(--text);font-weight:700}
+.simple-time-row textarea::placeholder{color:#bdbdbd}:root[data-theme=dark] .simple-time-row textarea::placeholder{color:#5c5c5c}
 </style>
 <div id="gate" style="position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-content:center;gap:14px;text-align:center;padding:24px"><p id="gateMsg">불러오는 중</p><button id="login" class="primary" hidden>Google로 로그인</button></div>
 <div class="shell"><aside class="sidebar">
@@ -130,20 +134,19 @@ const say=t=>$('status').textContent=t
 const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort()):x)
 function save(k=date){
  if(!data.days[k])return
- dirty.add(k);say('저장 안 됨 · 저장하기를 눌러 주세요')
+ dirty.add(k)
 }
 async function commit(){
  if(!col)return
- if(busy.size)return say('저장 중')
- const keys=[...dirty];if(!keys.length)return say('저장되었습니다')
- say('저장 중')
+ if(busy.size)return
+ const keys=[...dirty];if(!keys.length)return
  let ok=true
  await Promise.all(keys.map(async k=>{
   busy.add(k);dirty.delete(k)
   try{await col.doc(k).set(JSON.parse(JSON.stringify(data.days[k])))}catch{dirty.add(k);ok=false}
   busy.delete(k)
  }))
- say(!ok?'저장 실패 · 다시 눌러 주세요':dirty.size?'저장 안 됨 · 저장하기를 눌러 주세요':'저장되었습니다')
+ say(ok?'':'저장 실패 · 다시 눌러 주세요')
 }
 window.addEventListener('beforeunload',e=>{if(dirty.size||busy.size)e.preventDefault()})
 function apply(){
@@ -273,7 +276,7 @@ function render(){
  el(head,'h2','오늘의 일기');el(head,'small',date.replaceAll('-','. '))
  let note=field(story,d.note,'오늘 있었던 일이나 마음에 남은 순간을 자유롭게 적어보세요.',v=>{touch();d.note=v},true);note.className='brain'
  let bar=box(story,'journal-tools');let hint=el(bar,'small','저장하기를 눌러야 저장돼요')
- story.addEventListener('input',()=>{hint.textContent=$('status').textContent;active.lastElementChild.classList.toggle('marked',!!recorded(d))})
+ story.addEventListener('input',()=>{active.lastElementChild.classList.toggle('marked',!!recorded(d))})
  btn(bar,'저장하기',()=>{note.blur();commit()},'primary')
  if(d.good?.trim()||d.next?.trim()){
   const old=el(story,'details');el(old,'summary','이전에 남긴 기록')
@@ -325,7 +328,7 @@ function render(){
  d.tasks.forEach(row);row({text:'',done:false,star:false},d.tasks.length)
  el(box(right,'planner-heading'),'h3','시간대별 일정')
  for(let h=0;h<24;h++){let r=box(right,'simple-time-row'),hour=String(h).padStart(2,'0')+':00';el(r,'time',hour)
- let n=field(r,d.hours[h]||'',h===10?'(10:30) 미팅':'일정 또는 메모',v=>{touch();d.hours[h]=v;size(n)},true);n.rows=1;n.setAttribute('aria-label',hour+' 일정');if((h<9||h>20)&&!d.hours[h])r.style.display='none'}
+ let n=field(r,d.hours[h]||'','일정 또는 메모',v=>{touch();d.hours[h]=v;size(n)},true);n.rows=1;n.setAttribute('aria-label',hour+' 일정');if((h<9||h>20)&&!d.hours[h])r.style.display='none'}
  btn(right,'모든 시간 보기',e=>{right.querySelectorAll('.simple-time-row').forEach(r=>r.style.display='flex');e.target.remove();fit()},'muted')
  btn(main,'저장하기',commit,'primary');fit()
 }
