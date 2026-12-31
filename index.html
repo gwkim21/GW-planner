@@ -100,7 +100,7 @@ footer{padding:16px 0 32px}footer p,footer button{font-size:12px}footer a{text-d
 <div class="brand"><span class="brand-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m17 7-3 7-7 3 3-7z"/></svg></span><div>하루의 방향<small>나를 이해하는 작은 기록</small></div></div>
 <div class="nav-label">나의 공간</div>
 <nav><button><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg>데일리 플래너</button><button><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15"/></svg>오늘의 일기</button></nav>
-<div class="sidebar-note">자동 저장돼요.<p>기기를 바꾸기 전에 내 기록을 백업하세요.</p></div>
+<div class="sidebar-note">저장하기를 눌러야 저장돼요.<p>기기를 바꾸기 전에 내 기록을 백업하세요.</p></div>
 </aside>
 <div class="workspace"><header><div class="top-tabs" role="group" aria-label="화면 선택"><button id="planTab">플래너</button><button id="journalTab">일기</button></div><button class="muted" id="theme"></button></header>
 <div role="status" id="status"></div>
@@ -125,21 +125,26 @@ function validate(x){
 }
 try{data.dark=localStorage.getItem('dark')==='1'}catch{}
 let col=null,held=null,ready=false
-const dirty=new Set(),busy=new Set(),timers={}
+const dirty=new Set(),busy=new Set()
 const say=t=>$('status').textContent=t
 const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort()):x)
 function save(k=date){
- if(!data.days[k])return true
- dirty.add(k);say('저장 중');clearTimeout(timers[k]);timers[k]=setTimeout(()=>flush(k),600);return true
+ if(!data.days[k])return
+ dirty.add(k);say('저장 안 됨 · 저장하기를 눌러 주세요')
 }
-async function flush(k){
- if(!col||busy.has(k)||!dirty.has(k))return
- busy.add(k);dirty.delete(k);let wait=0
- try{await col.doc(k).set(JSON.parse(JSON.stringify(data.days[k])));if(!dirty.size)say('저장되었습니다')}
- catch{dirty.add(k);wait=5000;say('저장 실패 · 다시 시도 중')}
- busy.delete(k);if(dirty.has(k))timers[k]=setTimeout(()=>flush(k),wait)
+async function commit(){
+ if(!col)return
+ if(busy.size)return say('저장 중')
+ const keys=[...dirty];if(!keys.length)return say('저장되었습니다')
+ say('저장 중')
+ let ok=true
+ await Promise.all(keys.map(async k=>{
+  busy.add(k);dirty.delete(k)
+  try{await col.doc(k).set(JSON.parse(JSON.stringify(data.days[k])))}catch{dirty.add(k);ok=false}
+  busy.delete(k)
+ }))
+ say(!ok?'저장 실패 · 다시 눌러 주세요':dirty.size?'저장 안 됨 · 저장하기를 눌러 주세요':'저장되었습니다')
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)dirty.forEach(flush)})
 window.addEventListener('beforeunload',e=>{if(dirty.size||busy.size)e.preventDefault()})
 function apply(){
  if(!held||document.activeElement?.matches('textarea,input[type=date]'))return
@@ -154,7 +159,7 @@ function start(){
   firebase.initializeApp({apiKey:"AIzaSyBaC6lu-d3HXFAA45_PGq_wbaVMJBCKhD8",authDomain:"gw-planner-73485.firebaseapp.com",projectId:"gw-planner-73485",storageBucket:"gw-planner-73485.firebasestorage.app",messagingSenderId:"517290487252",appId:"1:517290487252:web:75a7a3c9eccd86c5b23a41"})
   const auth=firebase.auth()
   $('login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>msg('로그인 실패: '+e.code))
-  $('logout').onclick=async()=>{if(dirty.size||busy.size)return say('저장이 끝난 뒤 다시 눌러 주세요');await auth.signOut();location.reload()}
+  $('logout').onclick=async()=>{if(dirty.size||busy.size)return say('먼저 저장하기를 눌러 주세요');await auth.signOut();location.reload()}
   auth.onAuthStateChanged(user=>{
    if(!user){msg('내 플래너를 열려면 로그인하세요.');$('login').hidden=false;return}
    $('login').hidden=true;msg('기록을 불러오는 중')
@@ -267,9 +272,9 @@ function render(){
  let layout=box(main,'journal'),body=box(layout,''),story=box(body,'card'),head=box(story,'section-title')
  el(head,'h2','오늘의 일기');el(head,'small',date.replaceAll('-','. '))
  let note=field(story,d.note,'오늘 있었던 일이나 마음에 남은 순간을 자유롭게 적어보세요.',v=>{touch();d.note=v},true);note.className='brain'
- let bar=box(story,'journal-tools');let hint=el(bar,'small','자동 저장돼요')
+ let bar=box(story,'journal-tools');let hint=el(bar,'small','저장하기를 눌러야 저장돼요')
  story.addEventListener('input',()=>{hint.textContent=$('status').textContent;active.lastElementChild.classList.toggle('marked',!!recorded(d))})
- btn(bar,'일기 저장',()=>{if(save()){hint.textContent='저장되었습니다';note.blur()}},'primary')
+ btn(bar,'저장하기',()=>{note.blur();commit()},'primary')
  if(d.good?.trim()||d.next?.trim()){
   const old=el(story,'details');el(old,'summary','이전에 남긴 기록')
   for(const [title,value] of [['좋았던 순간',d.good],['내일 할 일',d.next]]){
@@ -322,12 +327,12 @@ function render(){
  for(let h=0;h<24;h++){let r=box(right,'simple-time-row'),hour=String(h).padStart(2,'0')+':00';el(r,'time',hour)
  let n=field(r,d.hours[h]||'',h===10?'(10:30) 미팅':'일정 또는 메모',v=>{touch();d.hours[h]=v;size(n)},true);n.rows=1;n.setAttribute('aria-label',hour+' 일정');if((h<9||h>20)&&!d.hours[h])r.style.display='none'}
  btn(right,'모든 시간 보기',e=>{right.querySelectorAll('.simple-time-row').forEach(r=>r.style.display='flex');e.target.remove();fit()},'muted')
- btn(main,'계획표 저장',save,'primary');fit()
+ btn(main,'저장하기',commit,'primary');fit()
 }
 $('backup').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='나의기록-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
 $('restore').onclick=()=>$('file').click()
 $('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;e.target.value=''
  try{let x=validate(JSON.parse(await f.text()));if(!confirm('같은 날짜의 기록은 백업 내용으로 바뀝니다. 불러올까요?'))return
- for(const k in x.days){data.days[k]=x.days[k];save(k)}render()}catch{alert('백업 파일을 확인해 주세요.')}}
+ for(const k in x.days){data.days[k]=x.days[k];save(k)}render();await commit()}catch{alert('백업 파일을 확인해 주세요.')}}
 render();start()
 </script></html>
